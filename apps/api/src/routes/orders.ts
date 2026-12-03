@@ -58,6 +58,7 @@ export function orderRoutes(deps: AppDeps): Hono {
 
     const shippingFee = deps.env.shippingFlatFee;
     const memberId = memberIdFromCookie(c, deps.env);
+    const nextCode = deps.generateOrderCode ?? generateOrderCode;
 
     // insert dengan retry kode unik
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -65,7 +66,7 @@ export function orderRoutes(deps: AppDeps): Hono {
         const [result] = await db
           .insert(schema.orders)
           .values({
-            code: generateOrderCode(),
+            code: nextCode(),
             memberId: memberId ?? null,
             customerName: input.customerName,
             customerEmail: input.customerEmail,
@@ -92,8 +93,15 @@ export function orderRoutes(deps: AppDeps): Hono {
           .limit(1);
         return c.json({ code: row?.code }, 201);
       } catch (e) {
-        const msg = String(e);
-        if (msg.includes("ER_DUP_ENTRY") && attempt < 2) continue; // kode tabrakan, coba lagi
+        const cause = e instanceof Error ? (e as { cause?: unknown }).cause : undefined;
+        const dupCode =
+          (cause as { code?: string } | undefined)?.code ??
+          (e as { code?: string } | undefined)?.code;
+        const isDup =
+          dupCode === "ER_DUP_ENTRY" ||
+          String(e).includes("ER_DUP_ENTRY") ||
+          String(cause).includes("ER_DUP_ENTRY");
+        if (isDup && attempt < 2) continue; // kode tabrakan, coba lagi
         throw e;
       }
     }

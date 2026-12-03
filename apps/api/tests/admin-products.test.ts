@@ -148,6 +148,66 @@ describe("admin products CRUD", () => {
     });
     expect(res404.status).toBe(404);
   });
+
+  test("updated active product reflects new values in public list & detail, then disappears when archived", async () => {
+    const app = buildApp({ pool, env, uploads: createS3Presigner(env) });
+
+    const created = (await (
+      await app.request("/api/admin/products", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({
+          name: "Produk Awal",
+          description: "deskripsi awal",
+          price: 50000,
+          stock: 10,
+          imageUrl: "https://images.unsplash.com/photo-init?w=800",
+        }),
+      })
+    ).json()) as { id: number };
+
+    const patchRes = await app.request(`/api/admin/products/${created.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        name: "Produk Baru",
+        description: "deskripsi baru",
+        price: 95000,
+        stock: 25,
+        isActive: true,
+      }),
+    });
+    expect(patchRes.status).toBe(200);
+
+    const publicList = (await (await app.request("/api/products")).json()) as {
+      items: { id: number; name: string; description: string; price: number; stock: number }[];
+    };
+    const found = publicList.items.find((p) => p.id === created.id);
+    expect(found).toBeDefined();
+    expect(found!.name).toBe("Produk Baru");
+    expect(found!.description).toBe("deskripsi baru");
+    expect(found!.price).toBe(95000);
+    expect(found!.stock).toBe(25);
+
+    const detailRes = await app.request(`/api/products/${created.id}`);
+    expect(detailRes.status).toBe(200);
+    const detail = (await detailRes.json()) as { name: string; price: number };
+    expect(detail.name).toBe("Produk Baru");
+    expect(detail.price).toBe(95000);
+
+    const archiveRes = await app.request(`/api/admin/products/${created.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ isActive: false }),
+    });
+    expect(archiveRes.status).toBe(200);
+
+    const afterList = (await (await app.request("/api/products")).json()) as {
+      items: { id: number }[];
+    };
+    expect(afterList.items.some((p) => p.id === created.id)).toBe(false);
+    expect((await app.request(`/api/products/${created.id}`)).status).toBe(404);
+  });
 });
 
 describe("POST /api/admin/uploads/presign", () => {
