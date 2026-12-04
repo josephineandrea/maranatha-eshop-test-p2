@@ -8,7 +8,8 @@
     "start": "bun run src/index.ts",
     "test": "bun test tests",
     "db:migrate": "bun --env-file=../../.env run src/db/migrate.ts",
-    "db:seed": "bun --env-file=../../.env run src/seed.ts"
+    "db:seed": "bun --env-file=../../.env run src/seed.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1183.0",
